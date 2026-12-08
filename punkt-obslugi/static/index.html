@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Punkt Obsługi – Ewidencja Ruchu i Bagażu</title>
+    <!-- Ładowanie Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Ładowanie czcionki Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Ikony Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Powiadomienie (Toast) w prawym dolnym rogu - zamiast alert() -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- GÓRNY PASEK NAWIGACJI -->
+    <header class="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3 md:h-18 gap-3">
+                
+                <!-- Logo i nazwa -->
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="bg-blue-600 text-white p-2.5 rounded-xl shadow-sm">
+                            <i data-lucide="users" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <h1 class="text-lg font-bold text-slate-900 leading-tight">Punkt Obsługi</h1>
+                            <p class="text-xs text-slate-500">Ewidencja ruchu i bagażu</p>
+                        </div>
+                    </div>
+
+                    <!-- Przełącznik użytkownika na mobile -->
+                    <div class="md:hidden flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        <select id="user-select-mobile" onchange="changeUser(this.value)" class="bg-transparent text-sm font-semibold text-slate-700 focus:outline-none cursor-pointer">
+                            <option value="Julia">Julia</option>
+                            <option value="Marek">Marek</option>
+                            <option value="Anna">Anna</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Zakładki nawigacji -->
+                <nav class="flex bg-slate-100 p-1 rounded-xl border border-slate-200/80 overflow-x-auto" aria-label="Główna nawigacja">
+                    <button onclick="switchTab('ruch')" id="tab-btn-ruch" class="nav-tab flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all bg-white text-blue-600 shadow-sm">
+                        <i data-lucide="calculator" class="w-4 h-4"></i>
+                        <span>Ruch / Zliczenia</span>
+                    </button>
+                    <button onclick="switchTab('wykresy')" id="tab-btn-wykresy" class="nav-tab flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+                        <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                        <span>Wykresy</span>
+                    </button>
+                    <button onclick="switchTab('bagaz')" id="tab-btn-bagaz" class="nav-tab flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
+                        <i data-lucide="briefcase" class="w-4 h-4"></i>
+                        <span>Bagaż</span>
+                        <span id="baggage-badge" class="ml-1 bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+                    </button>
+                </nav>
+
+                <!-- Informacja o użytkowniku (Desktop) -->
+                <div class="hidden md:flex items-center gap-3">
+                    <div class="flex items-center gap-2.5 bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-200">
+                        <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-sm" id="user-avatar">J</div>
+                        <div class="text-sm">
+                            <span class="text-slate-500 block text-xs leading-none mb-0.5">Obsługuje:</span>
+                            <select id="user-select-desktop" onchange="changeUser(this.value)" class="bg-transparent font-semibold text-slate-800 focus:outline-none cursor-pointer">
+                                <option value="Julia">Julia</option>
+                                <option value="Marek">Marek</option>
+                                <option value="Anna">Anna</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </header>
+
+    <!-- GŁÓWNA ZAWARTOŚĆ -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- PASEK AKCJI (DATA + ZAPIS DO EXCELA) -->
+        <div class="bg-white rounded-2xl p-4 mb-6 shadow-sm border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="flex items-center gap-2 bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-200">
+                    <i data-lucide="calendar" class="w-5 h-5 text-blue-600"></i>
+                    <label for="entry-date" class="text-sm font-medium text-slate-600">Data wpisów:</label>
+                    <input type="date" id="entry-date" class="bg-transparent text-sm font-bold text-slate-900 focus:outline-none cursor-pointer">
+                </div>
+                <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-100 px-3 py-1.5 rounded-lg">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+                    Szablon: <strong id="excel-file-label" class="text-slate-700">Ewidencja_2026.xlsx</strong>
+                </span>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <span id="last-saved-info" class="text-xs text-slate-500 hidden sm:inline">Gotowy do zapisu</span>
+                <button onclick="saveToExcel()" class="w-full sm:w-auto flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold px-5 py-3 rounded-xl shadow-sm transition-all cursor-pointer">
+                    <i data-lucide="save" class="w-5 h-5"></i>
+                    <span>Zapisz do Excela</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- WIDOK 1: RUCH / ZLICZENIA                                 -->
+        <!-- ========================================================= -->
+        <section id="view-ruch" class="space-y-6">
+            
+            <!-- Nagłówek sekcji -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-900">Kategorie odwiedzających</h2>
+                    <p class="text-sm text-slate-500">Użyj przycisków + / - lub wpisz konkretną liczbę osób, aby dodać wpis z bieżącą datą.</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <div class="bg-amber-50 border border-amber-200 px-4 py-2 rounded-xl text-right">
+                        <span class="text-xs text-amber-800 font-medium block">Zagraniczni dzisiaj</span>
+                        <span id="total-foreign-count" class="text-2xl font-extrabold text-amber-900">0</span>
+                    </div>
+                    <div class="bg-blue-50 border border-blue-200 px-4 py-2 rounded-xl text-right">
+                        <span class="text-xs text-blue-700 font-medium block">Suma łącznie</span>
+                        <span id="total-visitors-count" class="text-2xl font-extrabold text-blue-900">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Siatka kafelków kategorii podstawowych -->
+            <div id="categories-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <!-- Kafelki kategorii krajowych/podstawowych generowane przez JS -->
+            </div>
+
+            <!-- Dedykowane okno: TURYŚCI ZAGRANICZNI -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border-2 border-amber-200/80 space-y-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div class="flex items-center gap-3">
+                        <div class="bg-amber-100 text-amber-700 p-2.5 rounded-xl">
+                            <i data-lucide="globe" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h3 class="text-lg font-bold text-slate-900">Turyści zagraniczni – szybki wybór kraju</h3>
+                                <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider bg-slate-100 px-2 py-0.5 rounded">Kolumna F</span>
+                            </div>
+                            <p class="text-xs text-slate-500">Najczęstsze kierunki: użyj przycisków + / - lub wpisz liczbę osób z danego kraju.</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 bg-amber-50 px-4 py-2 rounded-xl border border-amber-200 self-start sm:self-auto">
+                        <span class="text-xs font-semibold text-amber-800">Razem zagraniczni:</span>
+                        <span id="foreign-panel-total" class="text-xl font-extrabold text-amber-900">0</span>
+                    </div>
+                </div>
+
+                <!-- Siatka 5 najtypowszych krajów: EN, DE, ES, CZ, UA -->
+                <div id="foreign-countries-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                    <!-- Kafelki krajów generowane dynamicznie przez JS -->
+                </div>
+
+                <!-- Pasek: Inny kraj spoza głównej piątki -->
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <div class="bg-white border border-slate-200 text-slate-700 font-bold text-xs px-2.5 py-2 rounded-lg shrink-0">
+                            INNE
+                        </div>
+                        <div>
+                            <span class="text-sm font-bold text-slate-800 block">Inny kraj (spoza głównej piątki)</span>
+                            <span class="text-xs text-slate-500">Dzisiaj z innych krajów: <strong id="other-foreign-total" class="text-slate-800">0 os.</strong></span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+                        <input type="text" id="other-country-name" placeholder="Kraj / kod (np. Francja, IT)" class="w-full sm:w-56 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <input type="number" id="other-country-count" min="1" max="500" value="1" aria-label="Liczba osób z innego kraju" class="w-24 bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-center text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <button onclick="addOtherCountry()" class="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white text-sm font-bold px-5 py-2.5 rounded-xl shadow-sm transition-all shrink-0 cursor-pointer">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            <span>Dodaj</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabela historii wpisów -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Ostatnie wpisy (Dynamiczna edycja)</h3>
+                        <p class="text-xs text-slate-500">Każda zmiana automatycznie aktualizuje podsumowanie i wykresy.</p>
+                    </div>
+                    <span class="text-xs font-medium text-slate-500 bg-slate-100 px-3 py-1 rounded-full self-start sm:self-auto" id="entries-count-label">0 wpisów</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                <th class="py-3.5 px-5">Kategoria (z Excela)</th>
+                                <th class="py-3.5 px-5">Liczba osób</th>
+                                <th class="py-3.5 px-5">Przypisana data i godzina</th>
+                                <th class="py-3.5 px-5">Użytkownik</th>
+                                <th class="py-3.5 px-5 text-right">Akcja</th>
+                            </tr>
+                        </thead>
+                        <tbody id="entries-table-body" class="divide-y divide-slate-100 text-sm">
+                            <!-- Wiersze generowane przez JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- WIDOK 2: WYKRESY                                          -->
+        <!-- ========================================================= -->
+        <section id="view-wykresy" class="hidden space-y-6">
+            
+            <!-- Pasek filtrów wykresów -->
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-900">Statystyki i wykresy na żywo</h2>
+                    <p class="text-sm text-slate-500">Dane aktualizują się w czasie rzeczywistym na podstawie wpisów.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <div>
+                        <label for="chart-user-filter" class="block text-xs font-semibold text-slate-500 mb-1">Uczestnik / Pracownik</label>
+                        <select id="chart-user-filter" onchange="renderCharts()" class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="ALL">Wszyscy pracownicy</option>
+                            <option value="Julia">Julia</option>
+                            <option value="Marek">Marek</option>
+                            <option value="Anna">Anna</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="chart-period-filter" class="block text-xs font-semibold text-slate-500 mb-1">Zakres danych</label>
+                        <select id="chart-period-filter" onchange="renderCharts()" class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="TODAY">Wybrana data z paska</option>
+                            <option value="ALL_DATES">Wszystkie zapisane dni</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Siatka wykresów -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                
+                <!-- Wykres 1: Podział na kategorie główne -->
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <h3 class="text-lg font-bold text-slate-900">Kategorie główne</h3>
+                            <span id="chart-cat-total" class="text-xs font-bold bg-blue-100 text-blue-700 px-2.5 py-1 rounded-full">Suma: 0</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-6">Zestawienie według kolumn z szablonu Excel</p>
+                    </div>
+                    <div id="chart-categories-container" class="space-y-4 my-auto">
+                        <!-- Paski wykresu generowane przez JS -->
+                    </div>
+                </div>
+
+                <!-- Wykres 2: Rozbicie turystów zagranicznych na kraje -->
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <h3 class="text-lg font-bold text-slate-900">Turyści zagraniczni (kraje)</h3>
+                            <span id="chart-foreign-total" class="text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">Suma: 0</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-6">Podział na EN, DE, ES, CZ, UA oraz inne kraje</p>
+                    </div>
+                    <div id="chart-foreign-container" class="space-y-3.5 my-auto">
+                        <!-- Paski krajów generowane przez JS -->
+                    </div>
+                </div>
+
+                <!-- Wykres 3: Aktywność uczestników -->
+                <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <h3 class="text-lg font-bold text-slate-900">Wg uczestników</h3>
+                            <span class="text-xs font-medium text-slate-400">Czas rzeczywisty</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-6">Liczba osób wprowadzonych przez pracowników</p>
+                    </div>
+                    <div id="chart-users-container" class="space-y-5 my-auto">
+                        <!-- Paski wykresu generowane przez JS -->
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- WIDOK 3: BAGAŻ                                            -->
+        <!-- ========================================================= -->
+        <section id="view-bagaz" class="hidden space-y-6">
+            
+            <!-- Formularz dodawania nowego bagażu -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200/80">
+                <div class="flex items-center gap-2 mb-4">
+                    <div class="bg-blue-100 text-blue-700 p-2 rounded-lg">
+                        <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900">Przyjęcie nowego bagażu</h2>
+                        <p class="text-xs text-slate-500">Wypełnij dane klienta i kliknij „Dodaj bagaż”</p>
+                    </div>
+                </div>
+
+                <form id="baggage-form" onsubmit="addBaggage(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+                    <div class="lg:col-span-1">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Imię i nazwisko *</label>
+                        <input type="text" id="bag-name" required placeholder="np. Jan Kowalski" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Numer kontaktowy *</label>
+                        <input type="tel" id="bag-phone" required placeholder="np. 500 600 700" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Liczba sztuk *</label>
+                        <input type="number" id="bag-count" min="1" max="50" value="1" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Planowany odbiór *</label>
+                        <input type="datetime-local" id="bag-pickup" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Status płatności</label>
+                        <select id="bag-status" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="Opłacone">Opłacone</option>
+                            <option value="Nieopłacone">Nieopłacone</option>
+                        </select>
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Uwagi (opcjonalnie)</label>
+                        <input type="text" id="bag-notes" placeholder="np. Duża walizka + plecak" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div class="sm:col-span-2 lg:col-span-6 flex justify-end pt-1">
+                        <button type="submit" class="w-full sm:w-auto flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold px-6 py-3 rounded-xl shadow-sm transition-all cursor-pointer">
+                            <i data-lucide="plus" class="w-5 h-5"></i>
+                            <span>Dodaj bagaż do ewidencji</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Pasek filtrowania i tabela bagaży -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="p-5 border-b border-slate-200 bg-slate-50/70 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Lista przechowywanych bagaży</h3>
+                        <p class="text-xs text-slate-500">Filtruj po statusie płatności, dacie odbioru lub wyszukaj klienta.</p>
+                    </div>
+
+                    <!-- Filtry -->
+                    <div class="flex flex-wrap items-center gap-3">
+                        <!-- Filtr statusu płatności -->
+                        <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2">
+                            <i data-lucide="filter" class="w-4 h-4 text-slate-400"></i>
+                            <select id="filter-bag-status" onchange="renderBaggage()" class="text-sm font-medium text-slate-700 bg-transparent focus:outline-none cursor-pointer">
+                                <option value="ALL">Status: Wszystkie</option>
+                                <option value="Opłacone">Tylko Opłacone</option>
+                                <option value="Nieopłacone">Tylko Nieopłacone</option>
+                            </select>
+                        </div>
+
+                        <!-- Filtr daty odbioru -->
+                        <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2">
+                            <i data-lucide="calendar-clock" class="w-4 h-4 text-slate-400"></i>
+                            <input type="date" id="filter-bag-date" onchange="renderBaggage()" title="Filtruj po dacie odbioru" class="text-sm font-medium text-slate-700 bg-transparent focus:outline-none cursor-pointer">
+                            <button onclick="clearBaggageDateFilter()" id="clear-date-btn" class="hidden text-xs text-blue-600 hover:underline font-semibold">Wyczyść</button>
+                        </div>
+
+                        <!-- Wyszukiwarka -->
+                        <div class="relative flex-1 sm:flex-initial">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="filter-bag-search" oninput="renderBaggage()" placeholder="Szukaj nazwiska lub tel..." class="w-full sm:w-56 bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tabela bagaży -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                <th class="py-3.5 px-5">Klient</th>
+                                <th class="py-3.5 px-5">Kontakt</th>
+                                <th class="py-3.5 px-5">Sztuki</th>
+                                <th class="py-3.5 px-5">Planowany odbiór</th>
+                                <th class="py-3.5 px-5">Status płatności</th>
+                                <th class="py-3.5 px-5">Uwagi</th>
+                                <th class="py-3.5 px-5 text-right">Obsługa</th>
+                            </tr>
+                        </thead>
+                        <tbody id="baggage-table-body" class="divide-y divide-slate-100 text-sm">
+                            <!-- Wiersze bagaży generowane przez JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- LOGIKA APLIKACJI (komunikacja z backendem Flask) -->
+    <script src="/static/app.js"></script>
+</body>
+</html>
